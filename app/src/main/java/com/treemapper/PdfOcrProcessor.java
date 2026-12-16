@@ -198,7 +198,7 @@ public final class PdfOcrProcessor {
 
         TessBaseAPI tess = new TessBaseAPI();
         if (!tess.init(rootParent, langSpec)) {
-            tess.end();
+            tess.recycle();
             throw new IOException("فشل تهيئة محرك OCR للغة: " + langSpec);
         }
         tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO);
@@ -292,7 +292,7 @@ public final class PdfOcrProcessor {
                 } catch (Exception ignored) {
                 }
             }
-            tess.end();
+            tess.recycle();
         }
 
         return new OcrResult(allText.toString().trim(), outPdfFile, totalPages);
