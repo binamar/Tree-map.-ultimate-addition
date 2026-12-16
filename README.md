@@ -1,11 +1,12 @@
-<div align="center">
+# TreeMapper
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Android app that builds a text tree map of any folder.
 
-  <h1>Built with AI Studio</h2>
+- Pick a folder (no extra permissions needed, uses the system folder picker)
+- Shows each item as dir or file, with extension and size
+- Skips heavy folders (.git, node_modules, build) and limits depth
+- Optional: include the content of text/code files in the output (like a repo dump)
+- Shows an estimated token count
+- Copy the result or save it as a .txt file
 
-  <p>The fastest path from prompt to production with Gemini.</p>
-
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+The APK is built by GitHub Actions on every push. Download it from the Releases page.

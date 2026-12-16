@@ -1,0 +1,8 @@
+.gradle/
+build/
+app/build/
+local.properties
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
