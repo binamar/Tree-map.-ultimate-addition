@@ -568,7 +568,7 @@ public class MainActivity extends Activity {
 
     private String treeSaveFileName() {
         String base = treeFolderName == null || treeFolderName.isEmpty() ? "root" : treeFolderName;
-        base = base.replaceAll("[^a-zA-Z0-9_.-]", "_");
+        base = base.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
         return base + "-tree.txt";
     }
 
@@ -943,7 +943,6 @@ public class MainActivity extends Activity {
         e.setHint(hint);
         e.setText(val);
         e.setInputType(numeric ? InputType.TYPE_CLASS_NUMBER : InputType.TYPE_CLASS_TEXT);
-        e.setContentDescription(hint);
         p.addView(e);
         return e;
     }
