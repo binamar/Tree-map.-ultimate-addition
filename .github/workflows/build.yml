@@ -20,15 +20,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Decode signing keystore
+        env:
+          RELEASE_STORE_B64: ${{ secrets.RELEASE_STORE_B64 }}
+        run: |
+          if [ -n "$RELEASE_STORE_B64" ]; then
+            printf '%s' "$RELEASE_STORE_B64" | base64 -d > /tmp/ultimate-release.keystore
+            echo "RELEASE_STORE_FILE=/tmp/ultimate-release.keystore" >> $GITHUB_ENV
+          fi
+      - name: Build release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk TreeMapper.apk
+        run: cp app/build/outputs/apk/release/app-release.apk TreeMapper-Ultimate.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: TreeMapper-APK
-          path: TreeMapper.apk
+          name: TreeMapper-Ultimate-APK
+          path: TreeMapper-Ultimate.apk
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "v1.0-${{ github.run_number }}" TreeMapper.apk --title "TreeMapper build ${{ github.run_number }}" --notes "Debug APK built automatically." --prerelease
+        run: gh release create "v1.0-${{ github.run_number }}" TreeMapper-Ultimate.apk --title "TreeMapper Ultimate build ${{ github.run_number }}" --notes "TreeMapper Ultimate APK built automatically." --prerelease
