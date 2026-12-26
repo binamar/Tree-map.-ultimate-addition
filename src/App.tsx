@@ -1,27 +1,59 @@
 import { useRef, useState } from 'react';
-import { Copy, Download, FolderOpen, Play, Check } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Download,
+  FolderOpen,
+  Info,
+  Loader2,
+  Play,
+  X,
+} from 'lucide-react';
 import {
   buildTreeFromFiles,
-  formatBytes,
   MAX_CLIPBOARD_CHARS,
   type TreeResult,
 } from './treeMapper';
 
+type NoticeType = 'success' | 'error' | 'info';
+
 export default function App() {
   const inputRef = useRef<HTMLInputElement>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [folderName, setFolderName] = useState<string>('');
   const [showSize, setShowSize] = useState(true);
   const [skipHeavy, setSkipHeavy] = useState(true);
   const [includeContent, setIncludeContent] = useState(false);
-  const [maxDepthInput, setMaxDepthInput] = useState('10');
-  const [maxKbInput, setMaxKbInput] = useState('200');
+  const [maxDepthInput, setMaxDepthInput] = useState<string>('10');
+  const [maxKbInput, setMaxKbInput] = useState<string>('200');
 
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<TreeResult | null>(null);
-  const [notice, setNotice] = useState<string>('');
+  const [notice, setNoticeState] = useState<string>('');
+  const [noticeType, setNoticeType] = useState<NoticeType>('info');
   const [copied, setCopied] = useState(false);
+
+  const clearNoticeTimer = () => {
+    if (noticeTimer.current) {
+      clearTimeout(noticeTimer.current);
+      noticeTimer.current = null;
+    }
+  };
+
+  const setNotice = (msg: string, type: NoticeType = 'info', ms = 4000) => {
+    clearNoticeTimer();
+    setNoticeState(msg);
+    setNoticeType(type);
+    if (msg && type !== 'error') {
+      noticeTimer.current = window.setTimeout(() => {
+        setNoticeState('');
+        noticeTimer.current = null;
+      }, ms);
+    }
+  };
 
   const handleFolderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -31,13 +63,21 @@ export default function App() {
     const root = firstRel.includes('/') ? firstRel.split('/')[0] : firstRel;
     setSelectedFiles(files);
     setFolderName(root || 'root');
+    setResult(null);
     setNotice('');
   };
 
-  const parsePositiveInt = (val: string, fallback: number): number => {
+  const isPositiveInt = (val: string) => {
     const parsed = Number.parseInt(val.trim(), 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+    return Number.isFinite(parsed) && parsed > 0;
   };
+
+  const parsePositiveInt = (val: string, fallback: number): number => {
+    return isPositiveInt(val) ? Number.parseInt(val.trim(), 10) : fallback;
+  };
+
+  const maxDepthValid = maxDepthInput.trim() === '' || isPositiveInt(maxDepthInput);
+  const maxKbValid = maxKbInput.trim() === '' || isPositiveInt(maxKbInput);
 
   const handleGenerate = async () => {
     if (selectedFiles.length === 0 || isRunning) return;
@@ -53,8 +93,14 @@ export default function App() {
         maxKb: parsePositiveInt(maxKbInput, 200),
       });
       setResult(output);
+      setNotice(
+        `تم: ${output.dirCount} مجلد، ${output.fileCount} ملف، حجم النص ${output.charCount.toLocaleString(
+          'en-US'
+        )} حرف، تقدير التوكنز ~${output.estimatedTokens.toLocaleString('en-US')}`,
+        'success'
+      );
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'تعذر إنشاء الشجرة');
+      setNotice(err instanceof Error ? err.message : 'تعذر إنشاء الشجرة', 'error');
     } finally {
       setIsRunning(false);
     }
@@ -63,46 +109,62 @@ export default function App() {
   const handleCopy = async () => {
     if (!result) return;
     if (result.fullText.length > MAX_CLIPBOARD_CHARS) {
-      setNotice('النص كبير جدا للنسخ، استخدم حفظ كملف');
+      setNotice('النص كبير جدا للنسخ، استخدم حفظ كملف', 'error');
       return;
     }
     try {
       await navigator.clipboard.writeText(result.fullText);
       setCopied(true);
-      setNotice('تم النسخ');
+      setNotice('تم النسخ إلى الحافظة', 'success');
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      setNotice('تعذر النسخ إلى الحافظة');
+      setNotice('تعذر النسخ إلى الحافظة', 'error');
     }
   };
 
   const handleSave = () => {
     if (!result) return;
+    const safeName = folderName
+      .replace(/[^a-z0-9]+/gi, '_')
+      .replace(/^_+|_+$/g, '') || 'root';
     const blob = new Blob([result.fullText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'tree.txt';
+    link.download = `${safeName}-tree.txt`;
     document.body.appendChild(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    setNotice('تم الحفظ');
+    setNotice('تم الحفظ كملف', 'success');
+  };
+
+  const handleClearSelection = () => {
+    setSelectedFiles([]);
+    setFolderName('');
+    setResult(null);
+    setNotice('');
   };
 
   const statusText = isRunning
     ? 'جارٍ العمل...'
     : result
-      ? `تم: ${result.dirCount} مجلد، ${result.fileCount} ملف، حجم النص ${formatBytes(
-          result.charCount
-        )}، تقدير التوكنز ~${result.estimatedTokens.toLocaleString('en-US')}`
+      ? `تم: ${result.dirCount} مجلد، ${result.fileCount} ملف، حجم النص ${result.charCount.toLocaleString('en-US')} حرف، تقدير التوكنز ~${result.estimatedTokens.toLocaleString('en-US')}`
       : folderName
         ? `المجلد: ${folderName} (${selectedFiles.length.toLocaleString('en-US')} ملف)`
         : 'لم يتم اختيار مجلد بعد';
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      <header className="border-b border-slate-200 bg-white">
+      {/* Skip link for keyboard users */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only fixed top-4 left-4 z-50 px-3 py-2 text-sm font-medium text-white bg-slate-900 rounded-lg shadow-lg"
+      >
+        انتقل إلى المحتوى الرئيسي
+      </a>
+
+      <header id="top" className="border-b border-slate-200 bg-white">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-8">
           <a
             href="#top"
@@ -129,6 +191,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
+            aria-controls="folder-picker"
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FolderOpen className="w-4 h-4 shrink-0" />
@@ -137,15 +200,25 @@ export default function App() {
 
           <input
             ref={inputRef}
+            id="folder-picker"
             type="file"
+            aria-label="اختيار مجلد"
             className="hidden"
             onChange={handleFolderChange}
-            {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+            {...({
+              webkitdirectory: true,
+              directory: true,
+            } as React.InputHTMLAttributes<HTMLInputElement>)}
           />
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <main id="main" className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Polite live region so screen readers announce transient notices */}
+        <div aria-live="polite" aria-atomic="true" className="sr-only">
+          {notice}
+        </div>
+
         <section
           id="controls"
           className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-6 space-y-5"
@@ -158,35 +231,50 @@ export default function App() {
           </div>
 
           <div className="pt-2 border-t border-slate-100 space-y-3">
-            <label className="flex items-start gap-3 text-sm text-slate-800 cursor-pointer">
+            <div className="flex items-start gap-3">
               <input
+                id="show-size"
                 type="checkbox"
                 checked={showSize}
                 onChange={(e) => setShowSize(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-emerald-700 rounded"
+                className="mt-1 h-4 w-4 accent-emerald-700 rounded shrink-0"
               />
-              <span>إظهار حجم الملفات</span>
-            </label>
+              <label htmlFor="show-size" className="text-sm text-slate-800 cursor-pointer leading-6">
+                إظهار حجم الملفات
+              </label>
+            </div>
 
-            <label className="flex items-start gap-3 text-sm text-slate-800 cursor-pointer">
+            <div className="flex items-start gap-3">
               <input
+                id="skip-heavy"
                 type="checkbox"
                 checked={skipHeavy}
                 onChange={(e) => setSkipHeavy(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-emerald-700 rounded"
+                className="mt-1 h-4 w-4 accent-emerald-700 rounded shrink-0"
               />
-              <span>تخطي المجلدات الثقيلة (.git, node_modules, build)</span>
-            </label>
+              <label
+                htmlFor="skip-heavy"
+                className="text-sm text-slate-800 cursor-pointer leading-6"
+              >
+                تخطي المجلدات الثقيلة (.git, node_modules, build)
+              </label>
+            </div>
 
-            <label className="flex items-start gap-3 text-sm text-slate-800 cursor-pointer">
+            <div className="flex items-start gap-3">
               <input
+                id="include-content"
                 type="checkbox"
                 checked={includeContent}
                 onChange={(e) => setIncludeContent(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-emerald-700 rounded"
+                className="mt-1 h-4 w-4 accent-emerald-700 rounded shrink-0"
               />
-              <span>تضمين محتوى الملفات النصية</span>
-            </label>
+              <label
+                htmlFor="include-content"
+                className="text-sm text-slate-800 cursor-pointer leading-6"
+              >
+                تضمين محتوى الملفات النصية
+              </label>
+            </div>
           </div>
 
           <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-4">
@@ -195,12 +283,24 @@ export default function App() {
                 أقصى عمق للشجرة
               </span>
               <input
+                id="max-depth"
                 type="number"
                 min={1}
                 value={maxDepthInput}
                 onChange={(e) => setMaxDepthInput(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700"
+                aria-invalid={
+                  maxDepthInput.trim() !== '' && !maxDepthValid ? 'true' : 'false'
+                }
+                aria-describedby="max-depth-hint"
+                className={`w-full px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 ${
+                  maxDepthInput.trim() !== '' && !maxDepthValid
+                    ? 'border-red-500 ring-1 ring-red-500/20'
+                    : 'border-slate-200 focus:border-emerald-700'
+                }`}
               />
+              <p id="max-depth-hint" className="text-xs text-slate-500">
+                مثال: 10
+              </p>
             </label>
 
             <label className="block space-y-1.5">
@@ -208,12 +308,20 @@ export default function App() {
                 أقصى حجم للملف (KB)
               </span>
               <input
+                id="max-kb"
                 type="number"
                 min={1}
                 value={maxKbInput}
                 onChange={(e) => setMaxKbInput(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700"
+                aria-invalid={maxKbInput.trim() !== '' && !maxKbValid ? 'true' : 'false'}
+                aria-describedby="max-kb-hint"
+                className={`w-full px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 ${
+                  maxKbInput.trim() !== '' && !maxKbValid
+                    ? 'border-red-500 ring-1 ring-red-500/20'
+                    : 'border-slate-200 focus:border-emerald-700'
+                }`}
               />
+              <p id="max-kb-hint" className="text-xs text-slate-500">مثال: 200</p>
             </label>
           </div>
 
@@ -221,11 +329,16 @@ export default function App() {
             <button
               type="button"
               disabled={selectedFiles.length === 0 || isRunning}
+              aria-busy={isRunning}
               onClick={handleGenerate}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Play className="w-4 h-4 shrink-0" />
-              <span>إنشاء الشجرة</span>
+              {isRunning ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <Play className="w-4 h-4 shrink-0" />
+              )}
+              <span>{isRunning ? 'جارٍ العمل...' : 'إنشاء الشجرة'}</span>
             </button>
 
             <div className="grid grid-cols-2 gap-3">
@@ -233,6 +346,7 @@ export default function App() {
                 type="button"
                 disabled={!result}
                 onClick={handleCopy}
+                aria-pressed={copied}
                 className="inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {copied ? (
@@ -253,6 +367,17 @@ export default function App() {
                 <span>حفظ كملف txt</span>
               </button>
             </div>
+
+            {selectedFiles.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearSelection}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-500 bg-white border border-slate-200 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5 shrink-0" />
+                <span>إلغاء الاختيار</span>
+              </button>
+            )}
           </div>
 
           <div className="pt-3 border-t border-slate-100 space-y-1">
@@ -260,7 +385,32 @@ export default function App() {
               {statusText}
             </p>
             {notice && (
-              <p className="text-xs font-medium text-emerald-700">{notice}</p>
+              <div
+                className="flex items-start gap-2 px-3 py-2 rounded-lg border text-sm"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                {noticeType === 'error' ? (
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-rose-600" />
+                ) : (
+                  <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-500" />
+                )}
+                <span className={noticeType === 'error' ? 'text-rose-700' : 'text-emerald-700'}>
+                  {notice}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearNoticeTimer();
+                    setNoticeState('');
+                  }}
+                  aria-label="إخفاء الإخطار"
+                  className="ml-auto shrink-0 p-1 text-slate-400 hover:text-slate-600 rounded hover:bg-slate-100"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
           </div>
         </section>
@@ -272,20 +422,28 @@ export default function App() {
           <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-4">
             <h2 className="text-sm font-semibold text-slate-900">المعاينة النصية</h2>
             {result && (
-              <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-center sm:gap-3 text-xs text-slate-500 tabular-nums">
                 <span>{result.dirCount} مجلد</span>
                 <span aria-hidden="true">·</span>
                 <span>{result.fileCount} ملف</span>
                 <span aria-hidden="true">·</span>
                 <span>~{result.estimatedTokens.toLocaleString('en-US')} tokens</span>
+                {result.truncatedPreview && (
+                  <span className="text-amber-700 font-medium bg-amber-50 border border-amber-100 px-2 py-0.5 rounded">
+                    معاينة جزئية
+                  </span>
+                )}
               </div>
             )}
           </div>
 
           {result ? (
             <pre
+              id="tree-preview"
               dir="ltr"
-              className="flex-1 p-5 text-xs leading-relaxed font-mono text-slate-800 bg-slate-50/50 overflow-auto max-h-[680px] whitespace-pre select-all"
+              tabIndex={0}
+              aria-label="معاينة شجرة الملفات"
+              className="flex-1 p-5 text-xs leading-relaxed font-mono text-slate-800 bg-slate-50/50 overflow-auto max-h-[680px] focus:outline-none focus:ring-2 focus:ring-emerald-600/30 rounded-md"
             >
               {result.previewText}
             </pre>
@@ -296,7 +454,8 @@ export default function App() {
                   اختر مجلداً لإنشاء شجرة الملفات
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  اضغط على «اختيار مجلد» في الأعلى، ثم «إنشاء الشجرة» لعرض الهيكل ونسخه أو حفظه بصيغة txt.
+                  اضغط على «اختيار مجلد» في الأعلى، ثم «إنشاء الشجرة» لعرض
+                  الهيكل ونسخه أو حفظه بصيغة txt.
                 </p>
               </div>
               <button
