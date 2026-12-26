@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/tree-accessibility-ui]
   workflow_dispatch:
 
 permissions:
@@ -31,4 +31,4 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "v1.0-${{ github.run_number }}" TreeMapper.apk --title "TreeMapper build ${{ github.run_number }}" --notes "Debug APK built automatically."
+        run: gh release create "v1.0-${{ github.run_number }}" TreeMapper.apk --title "TreeMapper build ${{ github.run_number }}" --notes "Debug APK built automatically." --prerelease
