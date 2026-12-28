@@ -4,8 +4,10 @@
 
     <application
         android:label="TreeMapper Ultimate"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault.Light">
+        android:theme="@style/Theme.TreeMapperUltimate">
         <activity
             android:name=".MainActivity"
             android:exported="true"

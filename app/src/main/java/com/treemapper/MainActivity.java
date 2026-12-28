@@ -9,12 +9,14 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -62,9 +64,9 @@ public class MainActivity extends Activity {
     static final int MAX_CLIPBOARD_CHARS = 400000;
     static final long MAX_TOTAL_CHARS = 8000000L;
 
-    private static final int COLOR_DEFAULT = Color.parseColor("#334155");
-    private static final int COLOR_SUCCESS = Color.parseColor("#047857");
-    private static final int COLOR_ERROR = Color.parseColor("#B91C1C");
+    private static final int COLOR_DEFAULT = Color.parseColor("#4A564F");
+    private static final int COLOR_SUCCESS = Color.parseColor("#1F6B45");
+    private static final int COLOR_ERROR = Color.parseColor("#A8261E");
 
     static final Set<String> SKIP = new HashSet<>(Arrays.asList(
             ".git", "node_modules", "build", ".gradle", "__pycache__", ".idea", ".cxx", "dist"));
@@ -118,62 +120,136 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         PdfOcrProcessor.ensurePdfBox(this);
+        configureWindow();
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(20, 20, 20, 20);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        root.setBackgroundColor(Color.parseColor("#F8FAFC"));
+        root.setBackground(new UiTheme.PaperDrawable(this));
+
+        root.addView(buildHeader());
 
         LinearLayout tabBar = new LinearLayout(this);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
-        tabBar.setPadding(0, 0, 0, 12);
+        tabBar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        tabBar.setPadding(dp(10), dp(12), dp(10), dp(4));
 
         String[] titles = {"الشجرة", "PDF OCR", "محوّل الملفات", "مجلد ⇄ نص"};
         for (int i = 0; i < titles.length; i++) {
             final int idx = i;
             Button tb = new Button(this);
             tb.setText(titles[i]);
-            tb.setTextSize(12);
-            tb.setAllCaps(false);
+            tb.setContentDescription("علامة تبويب: " + titles[i]);
             tb.setOnClickListener(v -> selectTab(idx));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(4, 0, 4, 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(dp(3), 0, dp(3), 0);
             tabBar.addView(tb, lp);
             tabButtons.add(tb);
         }
         root.addView(tabBar);
 
         FrameLayout contentHost = new FrameLayout(this);
+        contentHost.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         tabPages.add(buildTreeTab());
         tabPages.add(buildOcrTab());
         tabPages.add(buildConverterTab());
         tabPages.add(buildArchiveTab());
 
         for (View page : tabPages) {
-            contentHost.addView(page, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            flp.setMargins(dp(12), dp(6), dp(12), dp(12));
+            contentHost.addView(page, flp);
         }
-        root.addView(contentHost, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(contentHost, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         selectTab(0);
         setContentView(root);
+    }
+
+    private int dp(float v) {
+        return UiTheme.dp(this, v);
+    }
+
+    private void configureWindow() {
+        Window w = getWindow();
+        w.setStatusBarColor(Color.parseColor("#2B1C11"));
+        if (Build.VERSION.SDK_INT >= 27) {
+            w.setNavigationBarColor(Color.parseColor("#EFE7D6"));
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        } else {
+            w.setNavigationBarColor(Color.parseColor("#2B1C11"));
+        }
+    }
+
+    private View buildHeader() {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(16), dp(14), dp(16), dp(20));
+        header.setBackground(new UiTheme.WoodDrawable(this));
+
+        UiTheme.EmblemView emblem = new UiTheme.EmblemView(this);
+        header.addView(emblem, new LinearLayout.LayoutParams(dp(58), dp(58)));
+
+        LinearLayout titleCol = new LinearLayout(this);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMarginStart(dp(12));
+        header.addView(titleCol, tlp);
+
+        TextView title = new TextView(this);
+        title.setText("TreeMapper");
+        title.setTextColor(Color.parseColor("#FBF1DE"));
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 21f);
+        title.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+        title.setLetterSpacing(0.02f);
+        title.setShadowLayer(dp(2), 0, dp(1), 0x99000000);
+        title.setIncludeFontPadding(false);
+        titleCol.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText("Ultimate · خريطة المجلدات ونصوصها");
+        sub.setTextColor(Color.parseColor("#E8D5B2"));
+        sub.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        sub.setPadding(0, dp(4), 0, 0);
+        sub.setIncludeFontPadding(false);
+        titleCol.addView(sub);
+
+        TextView badge = new TextView(this);
+        badge.setText("v2.1");
+        badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
+        badge.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        badge.setTextColor(Color.parseColor("#2B1B0C"));
+        badge.setGravity(Gravity.CENTER);
+        badge.setIncludeFontPadding(false);
+        badge.setPadding(dp(9), dp(4), dp(9), dp(5));
+        badge.setBackground(new UiTheme.BevelDrawable(dp(10),
+                0xFFF2CE8A, 0xFFC98F3E, 0xFF96662A, dp(1), 70));
+        badge.setElevation(dp(1));
+        UiTheme.roundOutline(badge, 10);
+        header.addView(badge);
+
+        return header;
     }
 
     private void selectTab(int index) {
         for (int i = 0; i < tabPages.size(); i++) {
             boolean active = (i == index);
             tabPages.get(i).setVisibility(active ? View.VISIBLE : View.GONE);
-            Button btn = tabButtons.get(i);
-            btn.setBackgroundColor(active ? Color.parseColor("#0F172A") : Color.parseColor("#E2E8F0"));
-            btn.setTextColor(active ? Color.WHITE : Color.parseColor("#1E293B"));
+            UiTheme.styleTab(tabButtons.get(i), this, active);
+            tabButtons.get(i).setSelected(active);
         }
     }
 
     private View buildTreeTab() {
         LinearLayout col = makeTabContainer();
 
-        Button pick = makeButton("اختيار مجلد", v -> {
+        Button pick = makePickButton("اختيار مجلد", UiTheme.ICON_FOLDER, v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             startActivityForResult(i, REQ_TREE_DIR);
         });
@@ -188,20 +264,20 @@ public class MainActivity extends Activity {
         etDepth = field("أقصى عمق للشجرة", "10", true, col);
         etKb = field("أقصى حجم للملف المضمّن (كيلوبايت)", "200", true, col);
 
-        btnTreeRun = makeButton("إنشاء الشجرة", v -> runTree());
+        btnTreeRun = makePrimaryButton("إنشاء الشجرة", UiTheme.ICON_PLAY, v -> runTree());
         btnTreeRun.setContentDescription("إنشاء شجرة الملفات للمجلد المحدد");
         btnTreeRun.setEnabled(false);
         col.addView(btnTreeRun);
 
-        btnTreeClear = makeButton("إلغاء الاختيار", v -> clearTreeSelection());
+        btnTreeClear = makeGhostButton("إلغاء الاختيار", UiTheme.ICON_CLOSE, v -> clearTreeSelection());
         btnTreeClear.setContentDescription("إلغاء اختيار المجلد والبدء من جديد");
         btnTreeClear.setEnabled(false);
         col.addView(btnTreeClear);
 
         LinearLayout row = makeHorizontalRow();
-        btnTreeCopy = makeRowButton("نسخ", row, v -> copyText(treeResult));
+        btnTreeCopy = makeRowButton("نسخ", UiTheme.ICON_COPY, row, v -> copyText(treeResult));
         btnTreeCopy.setContentDescription("نسخ معاينة شجرة الملفات إلى الحافظة");
-        btnTreeSave = makeRowButton("حفظ كملف txt", row, v -> createFileIntent("text/plain", treeSaveFileName(), REQ_TREE_SAVE));
+        btnTreeSave = makeRowButton("حفظ كملف txt", UiTheme.ICON_SAVE, row, v -> createFileIntent("text/plain", treeSaveFileName(), REQ_TREE_SAVE));
         btnTreeSave.setContentDescription("حفظ شجرة الملفات كملف نصي");
         btnTreeCopy.setEnabled(false);
         btnTreeSave.setEnabled(false);
@@ -211,9 +287,12 @@ public class MainActivity extends Activity {
 
         TextView truncNote = new TextView(this);
         truncNote.setText("");
-        truncNote.setPadding(6, 4, 6, 4);
-        truncNote.setTextColor(Color.parseColor("#92400E"));
-        truncNote.setTextSize(12);
+        truncNote.setTextColor(Color.parseColor("#7A4B12"));
+        truncNote.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
+        truncNote.setLineSpacing(dp(3), 1.05f);
+        truncNote.setPadding(dp(11), dp(9), dp(11), dp(9));
+        truncNote.setBackground(new UiTheme.BevelDrawable(dp(11),
+                0xFFFFF3D8, 0xFFF6E2B8, 0xFFDDBE7E, dp(1), 20));
         truncNote.setVisibility(View.GONE);
         col.addView(truncNote);
         treeTruncNote = truncNote;
@@ -225,7 +304,7 @@ public class MainActivity extends Activity {
         LinearLayout col = makeTabContainer();
 
         LinearLayout pickRow = makeHorizontalRow();
-        makeRowButton("اختيار PDF أو صورة", pickRow, v -> {
+        makeRowButton("اختيار PDF أو صورة", UiTheme.ICON_IMAGE, pickRow, v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("*/*");
@@ -250,7 +329,7 @@ public class MainActivity extends Activity {
 
         cbSearchablePdf = check("إنشاء ملف PDF نصي مطابق للشكل الأصلي (قابل للبحث والنسخ)", true, col);
 
-        btnOcrRun = makeButton("تشغيل OCR وتحويل الملف", v -> runOcr());
+        btnOcrRun = makePrimaryButton("تشغيل OCR وتحويل الملف", UiTheme.ICON_SCAN, v -> runOcr());
         btnOcrRun.setEnabled(false);
         col.addView(btnOcrRun);
 
@@ -296,7 +375,7 @@ public class MainActivity extends Activity {
         etConvKey = field("مفتاح XOR (أو امتدادات المجلد مثل: smali,xml,json — اتركه فارغاً للكل)", "", false, col);
         etConvExt = field("امتداد الحفظ المخصص (اختياري، مثل: txt أو xml أو json)", "", false, col);
 
-        btnConvRunFile = makeButton("تحويل الملف المحدد", v -> runConvertSingleFile());
+        btnConvRunFile = makePrimaryButton("تحويل الملف المحدد", UiTheme.ICON_CONVERT, v -> runConvertSingleFile());
         btnConvRunFile.setEnabled(false);
         col.addView(btnConvRunFile);
 
@@ -311,11 +390,11 @@ public class MainActivity extends Activity {
         col.addView(batchRow);
 
         LinearLayout outRow = makeHorizontalRow();
-        btnConvCopy = makeRowButton("نسخ الناتج", outRow, v -> {
+        btnConvCopy = makeRowButton("نسخ الناتج", UiTheme.ICON_COPY, outRow, v -> {
             String txt = convOutput != null ? convOutput.previewText : convBatchCombined;
             copyText(txt);
         });
-        btnConvSave = makeRowButton("حفظ الناتج", outRow, v -> {
+        btnConvSave = makeRowButton("حفظ الناتج", UiTheme.ICON_SAVE, outRow, v -> {
             String ext = "txt";
             String custom = etConvExt.getText().toString().trim().replace(".", "");
             if (!custom.isEmpty()) ext = custom;
@@ -334,7 +413,7 @@ public class MainActivity extends Activity {
     private View buildArchiveTab() {
         LinearLayout col = makeTabContainer();
 
-        Button pickDir = makeButton("اختيار مجلد لضغطه وتحويله لنص AI", v -> {
+        Button pickDir = makePickButton("اختيار مجلد لضغطه وتحويله لنص AI", UiTheme.ICON_ARCHIVE, v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             startActivityForResult(i, REQ_PACK_PICK_DIR);
         });
@@ -350,7 +429,7 @@ public class MainActivity extends Activity {
         cbPackSkip = check("تخطي المجلدات الثقيلة (.git, node_modules, build)", true, col);
         cbPackBinB64 = check("تضمين الملفات الثنائية كـ Base64 في الوضع المقروء", false, col);
 
-        btnPackRun = makeButton("ضغط وتحويل المجلد إلى نص", v -> runPackFolder());
+        btnPackRun = makePrimaryButton("ضغط وتحويل المجلد إلى نص", UiTheme.ICON_ARCHIVE, v -> runPackFolder());
         btnPackRun.setEnabled(false);
         col.addView(btnPackRun);
 
@@ -372,10 +451,11 @@ public class MainActivity extends Activity {
 
         TextView divLabel = new TextView(this);
         divLabel.setText("استعادة وفك حزمة نصية (.txt) إلى مجلد أو ZIP:");
-        divLabel.setPadding(0, 18, 0, 6);
+        divLabel.setPadding(dp(2), dp(20), dp(2), dp(6));
+        UiTheme.styleCaption(divLabel);
         col.addView(divLabel);
 
-        Button pickTxt = makeButton("اختيار ملف .txt لاستعادته", v -> {
+        Button pickTxt = makePickButton("اختيار ملف .txt لاستعادته", UiTheme.ICON_TXT, v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("text/plain");
@@ -384,11 +464,11 @@ public class MainActivity extends Activity {
         col.addView(pickTxt);
 
         LinearLayout unpackRow = makeHorizontalRow();
-        btnUnpackToFolder = makeRowButton("فك في مجلد", unpackRow, v -> {
+        btnUnpackToFolder = makeRowButton("فك في مجلد", UiTheme.ICON_UNPACK, unpackRow, v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             startActivityForResult(i, REQ_UNPACK_DEST_DIR);
         });
-        btnUnpackToZip = makeRowButton("حفظ كملف .zip", unpackRow, v ->
+        btnUnpackToZip = makeRowButton("حفظ كملف .zip", UiTheme.ICON_SAVE, unpackRow, v ->
                 createFileIntent("application/zip", "restored_folder.zip", REQ_UNPACK_SAVE_ZIP));
         btnUnpackToFolder.setEnabled(false);
         btnUnpackToZip.setEnabled(false);
@@ -862,12 +942,36 @@ public class MainActivity extends Activity {
     private LinearLayout makeTabContainer() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(15), dp(16), dp(18));
         return col;
     }
 
     private ScrollView wrapScroll(View child) {
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
+        sv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        // warm paper card: beveled gradient surface, soft elevation shadow
+        sv.setBackground(new UiTheme.BevelDrawable(dp(22),
+                0xFFFEFCF7, 0xFFF4ECDE, 0xFFD7C8AE, dp(1.2f), 28));
+        sv.setElevation(dp(4));
+        UiTheme.roundOutline(sv, 22f);
+        sv.setClipToOutline(true);
+        sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        sv.setVerticalScrollBarEnabled(false);
+
+        // consistent breathing room between stacked blocks
+        if (child instanceof LinearLayout) {
+            LinearLayout col = (LinearLayout) child;
+            for (int i = 1; i < col.getChildCount(); i++) {
+                View v = col.getChildAt(i);
+                ViewGroup.LayoutParams lp = v.getLayoutParams();
+                if (lp instanceof LinearLayout.LayoutParams) {
+                    LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) lp;
+                    if (llp.topMargin < dp(10)) llp.topMargin = dp(10);
+                    v.setLayoutParams(llp);
+                }
+            }
+        }
         sv.addView(child);
         return sv;
     }
@@ -875,21 +979,47 @@ public class MainActivity extends Activity {
     private LinearLayout makeHorizontalRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         return row;
     }
 
-    private Button makeButton(String label, View.OnClickListener l) {
+    private Button baseButton(String label, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(label);
-        b.setAllCaps(false);
         b.setOnClickListener(l);
         b.setContentDescription(label);
         return b;
     }
 
+    private Button makePrimaryButton(String label, int iconKind, View.OnClickListener l) {
+        Button b = baseButton(label, l);
+        UiTheme.stylePrimary(b, this, iconKind);
+        return b;
+    }
+
+    private Button makePickButton(String label, int iconKind, View.OnClickListener l) {
+        Button b = baseButton(label, l);
+        UiTheme.stylePick(b, this, iconKind);
+        return b;
+    }
+
+    private Button makeGhostButton(String label, int iconKind, View.OnClickListener l) {
+        Button b = baseButton(label, l);
+        UiTheme.styleGhost(b, this, iconKind);
+        return b;
+    }
+
     private Button makeRowButton(String label, LinearLayout row, View.OnClickListener l) {
-        Button b = makeButton(label, l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        return makeRowButton(label, -1, row, l);
+    }
+
+    private Button makeRowButton(String label, int iconKind, LinearLayout row, View.OnClickListener l) {
+        Button b = baseButton(label, l);
+        UiTheme.styleRow(b, this, iconKind);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(dp(3), 0, dp(3), 0);
         row.addView(b, lp);
         return b;
     }
@@ -897,34 +1027,29 @@ public class MainActivity extends Activity {
     private TextView makeStatus(String initial, LinearLayout parent) {
         TextView tv = new TextView(this);
         tv.setText(initial);
-        tv.setPadding(6, 10, 6, 10);
-        tv.setTextColor(Color.parseColor("#334155"));
+        tv.setTextColor(COLOR_DEFAULT);
+        UiTheme.styleStatus(tv, this);
         parent.addView(tv);
         return tv;
     }
 
     private Spinner makeSpinner(String[] items, LinearLayout parent) {
         Spinner s = new Spinner(this);
-        ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, items);
-        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        s.setAdapter(ad);
-        parent.addView(s);
+        UiTheme.styleSpinner(s, this);
+        s.setAdapter(UiTheme.spinnerAdapter(this, items));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(8), 0, 0);
+        parent.addView(s, lp);
         return s;
     }
 
     private TextView makePreviewBox(LinearLayout parent) {
         TextView tv = new TextView(this);
-        tv.setTextIsSelectable(true);
-        tv.setTypeface(Typeface.MONOSPACE);
-        tv.setTextSize(12);
-        tv.setPadding(16, 16, 16, 16);
-        tv.setBackgroundColor(Color.WHITE);
-        tv.setTextColor(Color.parseColor("#0F172A"));
-        tv.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        tv.setMinHeight(700);
+        UiTheme.stylePreview(tv, this);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, 12, 0, 12);
+        lp.setMargins(0, dp(12), 0, dp(12));
         parent.addView(tv, lp);
         return tv;
     }
@@ -934,7 +1059,11 @@ public class MainActivity extends Activity {
         c.setText(t);
         c.setChecked(on);
         c.setContentDescription(t);
-        p.addView(c);
+        UiTheme.styleCheck(c, this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(2), dp(4), dp(2), 0);
+        p.addView(c, lp);
         return c;
     }
 
@@ -943,7 +1072,11 @@ public class MainActivity extends Activity {
         e.setHint(hint);
         e.setText(val);
         e.setInputType(numeric ? InputType.TYPE_CLASS_NUMBER : InputType.TYPE_CLASS_TEXT);
-        p.addView(e);
+        UiTheme.styleInput(e, this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(8), 0, 0);
+        p.addView(e, lp);
         return e;
     }
 

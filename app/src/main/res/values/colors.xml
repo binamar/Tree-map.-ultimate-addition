@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="tm_paper">#F4EDDF</color>
+    <color name="tm_paper_deep">#EDE4D2</color>
+    <color name="tm_forest">#235B3D</color>
+    <color name="tm_forest_dark">#153826</color>
+    <color name="tm_wood_dark">#2B1C11</color>
+    <color name="tm_amber">#C9923F</color>
+    <color name="tm_ink">#22302A</color>
+    <color name="tm_launcher_bg">#1B3A2A</color>
+</resources>
