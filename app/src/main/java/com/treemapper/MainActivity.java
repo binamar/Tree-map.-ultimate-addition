@@ -62,6 +62,10 @@ public class MainActivity extends Activity {
     static final int MAX_CLIPBOARD_CHARS = 400000;
     static final long MAX_TOTAL_CHARS = 8000000L;
 
+    private static final int COLOR_DEFAULT = Color.parseColor("#334155");
+    private static final int COLOR_SUCCESS = Color.parseColor("#047857");
+    private static final int COLOR_ERROR = Color.parseColor("#B91C1C");
+
     static final Set<String> SKIP = new HashSet<>(Arrays.asList(
             ".git", "node_modules", "build", ".gradle", "__pycache__", ".idea", ".cxx", "dist"));
     static final Set<String> TEXT = new HashSet<>(Arrays.asList(
@@ -78,9 +82,10 @@ public class MainActivity extends Activity {
     TextView treeStatus, treeOut;
     CheckBox cbSize, cbSkip, cbContent;
     EditText etDepth, etKb;
-    Button btnTreeRun, btnTreeCopy, btnTreeSave;
-    String treeResult = "";
+    Button btnTreeRun, btnTreeCopy, btnTreeSave, btnTreeClear;
+    String treeResult = "", treeFolderName = "";
     int dirCount, fileCount;
+    TextView treeTruncNote;
 
     // Tab 2: PDF OCR
     Uri ocrInputUri;
@@ -172,6 +177,7 @@ public class MainActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             startActivityForResult(i, REQ_TREE_DIR);
         });
+        pick.setContentDescription("اختيار مجلد من وحدة التخزين");
         col.addView(pick);
 
         treeStatus = makeStatus("لم يتم اختيار مجلد بعد", col);
@@ -183,17 +189,35 @@ public class MainActivity extends Activity {
         etKb = field("أقصى حجم للملف المضمّن (كيلوبايت)", "200", true, col);
 
         btnTreeRun = makeButton("إنشاء الشجرة", v -> runTree());
+        btnTreeRun.setContentDescription("إنشاء شجرة الملفات للمجلد المحدد");
         btnTreeRun.setEnabled(false);
         col.addView(btnTreeRun);
 
+        btnTreeClear = makeButton("إلغاء الاختيار", v -> clearTreeSelection());
+        btnTreeClear.setContentDescription("إلغاء اختيار المجلد والبدء من جديد");
+        btnTreeClear.setEnabled(false);
+        col.addView(btnTreeClear);
+
         LinearLayout row = makeHorizontalRow();
         btnTreeCopy = makeRowButton("نسخ", row, v -> copyText(treeResult));
-        btnTreeSave = makeRowButton("حفظ كملف txt", row, v -> createFileIntent("text/plain", "tree.txt", REQ_TREE_SAVE));
+        btnTreeCopy.setContentDescription("نسخ معاينة شجرة الملفات إلى الحافظة");
+        btnTreeSave = makeRowButton("حفظ كملف txt", row, v -> createFileIntent("text/plain", treeSaveFileName(), REQ_TREE_SAVE));
+        btnTreeSave.setContentDescription("حفظ شجرة الملفات كملف نصي");
         btnTreeCopy.setEnabled(false);
         btnTreeSave.setEnabled(false);
         col.addView(row);
 
         treeOut = makePreviewBox(col);
+
+        TextView truncNote = new TextView(this);
+        truncNote.setText("");
+        truncNote.setPadding(6, 4, 6, 4);
+        truncNote.setTextColor(Color.parseColor("#92400E"));
+        truncNote.setTextSize(12);
+        truncNote.setVisibility(View.GONE);
+        col.addView(truncNote);
+        treeTruncNote = truncNote;
+
         return wrapScroll(col);
     }
 
@@ -383,8 +407,10 @@ public class MainActivity extends Activity {
         switch (req) {
             case REQ_TREE_DIR:
                 treeUri = uri;
-                treeStatus.setText("المجلد: " + DocumentsContract.getTreeDocumentId(treeUri));
+                treeFolderName = SafUtils.getTreeRootName(uri);
+                treeStatus.setText("المجلد: " + treeFolderName);
                 btnTreeRun.setEnabled(true);
+                btnTreeClear.setEnabled(true);
                 break;
             case REQ_TREE_SAVE:
                 saveStringToUri(treeResult, uri);
@@ -460,17 +486,35 @@ public class MainActivity extends Activity {
     // ===== Tab 1 Logic (Original TreeMapper) =====
     void runTree() {
         final boolean size = cbSize.isChecked(), skip = cbSkip.isChecked(), content = cbContent.isChecked();
-        final int depth = num(etDepth, 10), maxKb = num(etKb, 200);
+        final String depthStr = etDepth.getText().toString().trim();
+        final String kbStr = etKb.getText().toString().trim();
+        final int depth = num(etDepth, 10);
+        final int maxKb = num(etKb, 200);
+        if (depthStr.isEmpty() || depth <= 0) {
+            showTreeError("أقصى عمق للشجرة يجب أن يكون عدداً أكبر من صفر");
+            btnTreeRun.setEnabled(true);
+            return;
+        }
+        if (kbStr.isEmpty() || maxKb <= 0) {
+            showTreeError("أقصى حجم للملف يجب أن يكون عدداً أكبر من صفر");
+            btnTreeRun.setEnabled(true);
+            return;
+        }
         btnTreeRun.setEnabled(false);
+        treeTruncNote.setVisibility(View.GONE);
         treeStatus.setText("جارٍ العمل...");
+        treeStatus.setTextColor(COLOR_DEFAULT);
         new Thread(() -> {
             dirCount = 0;
             fileCount = 0;
             StringBuilder sb = new StringBuilder();
             List<String[]> files = new ArrayList<>();
             String rootId = DocumentsContract.getTreeDocumentId(treeUri);
-            String rootName = rootId.substring(rootId.lastIndexOf(':') + 1);
-            if (rootName.isEmpty()) rootName = "root";
+            String rootName = treeFolderName;
+            if (rootName.isEmpty()) {
+                rootName = rootId.substring(rootId.lastIndexOf(':') + 1);
+                if (rootName.isEmpty()) rootName = "root";
+            }
             sb.append(rootName).append("/ (dir)\n");
             walk(rootId, "", 1, depth, sb, "  ", files, size, skip);
             StringBuilder full = new StringBuilder();
@@ -491,18 +535,55 @@ public class MainActivity extends Activity {
                 }
             }
             treeResult = full.toString();
-            final String preview = treeResult.length() > PREVIEW_CHARS
-                    ? treeResult.substring(0, PREVIEW_CHARS) + "\n\n... (preview only, save the file to get everything)"
+            boolean truncated = treeResult.length() > PREVIEW_CHARS;
+            final String preview = truncated
+                    ? treeResult.substring(0, PREVIEW_CHARS)
                     : treeResult;
             runOnUiThread(() -> {
                 treeOut.setText(preview);
-                treeStatus.setText("تم: " + dirCount + " مجلد، " + fileCount + " ملف، حجم النص "
+                if (truncated) {
+                    treeTruncNote.setText("ملاحظة: المعاينة مقتطعة إلى أول " + PREVIEW_CHARS + " حرف. احفظ الملف للحصول على النص الكامل.");
+                    treeTruncNote.setVisibility(View.VISIBLE);
+                } else {
+                    treeTruncNote.setVisibility(View.GONE);
+                }
+                showTreeSuccess("تم: " + dirCount + " مجلد، " + fileCount + " ملف، حجم النص "
                         + SafUtils.fmtBytes(treeResult.length()) + "، تقدير التوكنز ~" + (treeResult.length() / 4));
                 btnTreeRun.setEnabled(true);
                 btnTreeCopy.setEnabled(true);
                 btnTreeSave.setEnabled(true);
             });
         }).start();
+    }
+
+    private void showTreeSuccess(String msg) {
+        treeStatus.setText(msg);
+        treeStatus.setTextColor(COLOR_SUCCESS);
+    }
+
+    private void showTreeError(String msg) {
+        treeStatus.setText(msg);
+        treeStatus.setTextColor(COLOR_ERROR);
+    }
+
+    private String treeSaveFileName() {
+        String base = treeFolderName == null || treeFolderName.isEmpty() ? "root" : treeFolderName;
+        base = base.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+        return base + "-tree.txt";
+    }
+
+    private void clearTreeSelection() {
+        treeUri = null;
+        treeFolderName = "";
+        treeResult = "";
+        treeStatus.setText("لم يتم اختيار مجلد بعد");
+        treeStatus.setTextColor(COLOR_DEFAULT);
+        treeOut.setText("");
+        treeTruncNote.setVisibility(View.GONE);
+        btnTreeRun.setEnabled(false);
+        btnTreeCopy.setEnabled(false);
+        btnTreeSave.setEnabled(false);
+        btnTreeClear.setEnabled(false);
     }
 
     void walk(String docId, String path, int depth, int max, StringBuilder sb, String indent,
@@ -802,6 +883,7 @@ public class MainActivity extends Activity {
         b.setText(label);
         b.setAllCaps(false);
         b.setOnClickListener(l);
+        b.setContentDescription(label);
         return b;
     }
 
@@ -851,6 +933,7 @@ public class MainActivity extends Activity {
         CheckBox c = new CheckBox(this);
         c.setText(t);
         c.setChecked(on);
+        c.setContentDescription(t);
         p.addView(c);
         return c;
     }
